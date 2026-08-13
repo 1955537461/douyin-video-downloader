@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>抖音视频下载工具</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --text: #1f2329;
+    --muted: #8a919f;
+    --primary: #fe2c55;
+    --border: #e5e6eb;
+    --ok: #00b578;
+    --err: #f53f3f;
+    --warn: #ff9f0a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+  }
+  .container { width: 100%; max-width: 760px; padding: 32px 20px 60px; }
+  header { text-align: center; margin-bottom: 28px; }
+  .logo { font-size: 30px; font-weight: 700; }
+  .logo span { color: var(--primary); }
+  .subtitle { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .card {
+    background: var(--card);
+    border-radius: 14px;
+    padding: 22px;
+    box-shadow: 0 2px 12px rgba(31, 35, 41, 0.06);
+    margin-bottom: 20px;
+  }
+  textarea {
+    width: 100%;
+    min-height: 120px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 14px;
+    resize: vertical;
+    outline: none;
+    transition: border-color .15s;
+    font-family: inherit;
+    color: var(--text);
+  }
+  textarea:focus { border-color: var(--primary); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: none;
+    border-radius: 10px;
+    padding: 12px 28px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity .15s, transform .05s;
+  }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover { opacity: .9; }
+  .btn-primary:active { transform: scale(.98); }
+  .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+  .btn-ghost {
+    background: #fff; color: var(--text);
+    border: 1px solid var(--border); font-weight: 500; font-size: 13px; padding: 8px 14px;
+  }
+  .btn-ghost:hover { border-color: var(--text); }
+  .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .row h2 { font-size: 16px; }
+  .row h2 .count { color: var(--muted); font-weight: 400; font-size: 13px; }
+  .task { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+  .task:last-child { border-bottom: none; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .dot.idle { background: var(--muted); }
+  .dot.run { background: var(--warn); animation: pulse 1s infinite; }
+  .dot.ok { background: var(--ok); }
+  .dot.err { background: var(--err); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+  .task .link { flex: 1; color: var(--muted); word-break: break-all; font-size: 13px; }
+  .task .status { flex-shrink: 0; max-width: 55%; text-align: right; font-size: 13px; }
+  .task .status small { display: block; color: var(--muted); font-size: 12px; }
+  .status-ok { color: var(--ok); }
+  .status-err { color: var(--err); }
+  .file-list { list-style: none; }
+  .file-list li {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px;
+  }
+  .file-list li:last-child { border-bottom: none; }
+  .file-list .name { flex: 1; word-break: break-all; }
+  .file-list .meta { color: var(--muted); font-size: 12px; flex-shrink: 0; text-align: right; }
+  .file-list a {
+    color: var(--primary); text-decoration: none; font-size: 13px; flex-shrink: 0;
+    border: 1px solid var(--border); padding: 4px 12px; border-radius: 8px; font-weight: 500;
+  }
+  .file-list a:hover { border-color: var(--primary); }
+  .empty { color: var(--muted); text-align: center; padding: 20px 0; font-size: 14px; }
+  .toast {
+    position: fixed; top: 24px; left: 50%; transform: translateX(-50%);
+    background: var(--text); color: #fff; padding: 10px 20px; border-radius: 10px;
+    font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 99;
+  }
+  .toast.show { opacity: 1; }
+  .progress-bar { height: 4px; background: var(--border); border-radius: 2px; margin-bottom: 16px; overflow: hidden; display: none; }
+  .progress-bar .fill { height: 100%; background: var(--primary); width: 0; transition: width .3s; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="logo">抖音<span>下载</span></div>
+    <div class="subtitle">粘贴链接 · 自动解析 · 无水印下载</div>
+  </header>
+
+  <div class="card">
+    <textarea id="input" placeholder="把抖音链接粘贴到这里，一行一个，支持批量&#10;例如：&#10;https://www.douyin.com/video/7667877271705735857&#10;https://v.douyin.com/xxxxxxx/"></textarea>
+    <div class="hint">支持视频链接 / 分享口令 / 只要链接里含视频ID都能识别</div>
+  </div>
+
+  <div class="card">
+    <div class="progress-bar" id="progressBar"><div class="fill" id="progressFill"></div></div>
+    <div class="row">
+      <h2>下载任务 <span class="count" id="taskCount"></span></h2>
+      <button class="btn btn-primary" id="startBtn">开始下载</button>
+    </div>
+    <div id="taskList"><div class="empty">还没有任务</div></div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <h2>已下载文件 <span class="count" id="fileCount"></span></h2>
+      <button class="btn btn-ghost" id="refreshBtn">刷新</button>
+    </div>
+    <ul class="file-list" id="fileList"><div class="empty">暂无文件</div></ul>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const input = document.getElementById('input');
+const startBtn = document.getElementById('startBtn');
+const taskList = document.getElementById('taskList');
+const taskCount = document.getElementById('taskCount');
+const fileList = document.getElementById('fileList');
+const fileCount = document.getElementById('fileCount');
+const refreshBtn = document.getElementById('refreshBtn');
+const progressBar = document.getElementById('progressBar');
+const progressFill = document.getElementById('progressFill');
+const toast = document.getElementById('toast');
+
+let tasks = [];
+let running = false;
+
+function showToast(msg) {
+  toast.textContent = msg;
+  toast.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => toast.classList.remove('show'), 2500);
+}
+
+function renderTasks() {
+  const done = tasks.filter(t => t.state !== 'idle' && t.state !== 'run').length;
+  taskCount.textContent = `(${done}/${tasks.length})`;
+  if (tasks.length === 0) {
+    taskList.innerHTML = '<div class="empty">还没有任务</div>';
+    return;
+  }
+  taskList.innerHTML = '';
+  tasks.forEach(t => {
+    const row = document.createElement('div');
+    row.className = 'task';
+    const dot = document.createElement('div');
+    dot.className = 'dot ' + t.state;
+    const link = document.createElement('div');
+    link.className = 'link';
+    link.textContent = t.link || t.id;
+    const status = document.createElement('div');
+    status.className = 'status';
+    if (t.state === 'idle') status.innerHTML = '等待';
+    else if (t.state === 'run') status.innerHTML = '下载中…';
+    else if (t.state === 'ok') {
+      status.className += ' status-ok';
+      status.innerHTML = `✅ 完成 <small>${t.filename} · ${t.size_mb} MB</small>`;
+    } else {
+      status.className += ' status-err';
+      status.innerHTML = `❌ 失败 <small>${t.message || ''}</small>`;
+    }
+    row.appendChild(dot); row.appendChild(link); row.appendChild(status);
+    taskList.appendChild(row);
+  });
+}
+
+async function refreshFiles() {
+  try {
+    const res = await fetch('/api/files');
+    const data = await res.json();
+    fileCount.textContent = `(${data.files.length})`;
+    if (data.files.length === 0) {
+      fileList.innerHTML = '<div class="empty">暂无文件</div>';
+      return;
+    }
+    fileList.innerHTML = '';
+    data.files.forEach(f => {
+      const li = document.createElement('li');
+      const name = document.createElement('div');
+      name.className = 'name';
+      name.textContent = f.name;
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = `${f.size_mb} MB · ${f.modified}`;
+      const a = document.createElement('a');
+      a.href = '/download/' + encodeURIComponent(f.name);
+      a.textContent = '下载';
+      li.appendChild(name); li.appendChild(meta); li.appendChild(a);
+      fileList.appendChild(li);
+    });
+  } catch (e) {
+    showToast('刷新文件列表失败');
+  }
+}
+
+function parseLinks() {
+  const raw = input.value;
+  const lines = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const seen = new Set();
+  const links = [];
+  for (const line of lines) {
+    if (!seen.has(line)) { seen.add(line); links.push(line); }
+  }
+  return links;
+}
+
+async function downloadOne(t) {
+  t.state = 'run';
+  renderTasks();
+  try {
+    const res = await fetch('/api/download_one', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ link: t.link })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      t.state = 'ok'; t.filename = data.filename; t.size_mb = data.size_mb;
+    } else {
+      t.state = 'err'; t.message = data.message || '未知错误';
+    }
+  } catch (e) {
+    t.state = 'err'; t.message = '请求失败';
+  }
+  renderTasks();
+}
+
+async function start() {
+  const links = parseLinks();
+  if (links.length === 0) {
+    showToast('请先粘贴链接');
+    return;
+  }
+  if (running) return;
+  running = true;
+  startBtn.disabled = true;
+
+  // 把不在列表里的新链接追加为任务
+  const existing = new Map(tasks.map(t => [t.link, t]));
+  for (const link of links) {
+    if (!existing.has(link)) tasks.push({ link, id: link, state: 'idle' });
+  }
+  renderTasks();
+
+  progressBar.style.display = 'block';
+  let done = 0;
+  const total = tasks.length;
+  progressFill.style.width = '0%';
+
+  for (const t of tasks) {
+    if (t.state === 'idle') {
+      await downloadOne(t);
+      done++;
+      progressFill.style.width = (done / total * 100) + '%';
+    }
+  }
+  progressBar.style.display = 'none';
+  running = false;
+  startBtn.disabled = false;
+  showToast('全部任务处理完成');
+  await refreshFiles();
+}
+
+startBtn.addEventListener('click', start);
+refreshBtn.addEventListener('click', refreshFiles);
+
+refreshFiles();
+</script>
+</body>
+</html>
